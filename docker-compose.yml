@@ -1,0 +1,81 @@
+services:
+  vm-xdp:
+    build:
+      context: ./vm-xdp
+      dockerfile: Dockerfile
+    container_name: xdp-enabled
+    hostname: xdp-host
+    
+    privileged: true
+    
+    cap_add:
+      - NET_ADMIN
+      - SYS_ADMIN
+      - BPF
+      - NET_RAW
+    
+    volumes:
+      - /sys/fs/bpf:/sys/fs/bpf:rw
+      - /sys/kernel/debug:/sys/kernel/debug:rw
+      - ./vm-xdp:/xdp:rw
+    
+    networks:
+      xdp-network:
+        ipv4_address: 172.28.0.10
+    
+    tty: true
+    stdin_open: true
+
+  vm-no-xdp:
+    build:
+      context: ./vm-no-xdp
+      dockerfile: Dockerfile
+    container_name: no-xdp-traditional
+    hostname: traditional-host
+    
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    
+    networks:
+      xdp-network:
+        ipv4_address: 172.28.0.20
+    
+    tty: true
+    stdin_open: true
+
+  tester:
+    image: ubuntu:22.04
+    container_name: ping-tester
+    hostname: tester
+    command: >
+      bash -c "
+        apt-get update && apt-get install -y iputils-ping iproute2 bc && 
+        echo 'Container de teste pronto.' &&
+        echo 'Use: ping 172.28.0.10 (XDP) ou ping 172.28.0.20 (Tradicional)' &&
+        tail -f /dev/null
+      "
+
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./results:/results:rw
+    
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    
+    networks:
+      xdp-network:
+        ipv4_address: 172.28.0.30
+    
+    tty: true
+    stdin_open: true
+
+networks:
+  xdp-network:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.28.0.0/24
+          gateway: 172.28.0.1
